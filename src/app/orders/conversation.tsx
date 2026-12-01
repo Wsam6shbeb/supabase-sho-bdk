@@ -6,7 +6,6 @@
 import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/constants/keyboard';
 import { GuardedPressable } from '@/components/ui/GuardedPressable';
 import { AgreementBubble } from '@/components/orders/AgreementBubble';
-import { PhoneSharePanel } from '@/components/orders/PhoneSharePanel';
 import { formatRating } from '@/domain/rating';
 import { fetchCounterpartyRating, type CounterpartyRating } from '@/services/orderActions';
 import { ProviderOrderActions } from '@/components/orders/ProviderOrderActions';
@@ -17,7 +16,6 @@ import { ChatBubble } from '@/components/orders/ChatBubble';
 import { ChatInput } from '@/components/orders/ChatInput';
 import { BottomInsetSpacer } from '@/components/ui/BottomInsetSpacer';
 import { Colors, FontSizes, FontWeights, Radii, Spacing } from '@/constants/theme';
-import { sharePhone as shareMyPhone } from '@/services/phone';
 import { useOrder } from '@/context/OrderContext';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
@@ -80,7 +78,6 @@ export default function ConversationScreen() {
       alive = false;
     };
   }, [conversationId, myId]);
-  const [sharePhone, setSharePhone] = useState(false);
 
   const { messages, send, retry, partnerTyping, notifyTyping, loadFailed, writeStatus, refreshWriteStatus } = useConversation({
     conversationId: conversationId || null,
@@ -207,7 +204,8 @@ export default function ConversationScreen() {
     const { agreement: updated, error } = await respondToAgreement({
       agreementId: pendingForMe.id,
       approve,
-      sharePhone: approve ? sharePhone : false,
+      // مشاركة الرقم عبر التطبيق ملغاة: الطرفان يتبادلان أرقامهما داخل المحادثة بعد الاتفاق.
+      sharePhone: false,
       reason: approve ? undefined : 'rejected_by_provider',
     });
     if (error || !updated) {
@@ -216,11 +214,6 @@ export default function ConversationScreen() {
       return false;
     }
     setAgreement(updated);
-    // المزود اختار "شارك رقمي" عند الموافقة: نسجّل ذلك (يصير الرقم ظاهراً للزبون لأن الاتفاق صار فعّالاً)
-    if (approve && sharePhone && conversationId) {
-      const shared = await shareMyPhone(conversationId);
-      if (!shared.ok) Alert.alert('', shared.error ?? 'تعذرت مشاركة الرقم.');
-    }
     if (updated.state === 'expired') {
       Alert.alert('', 'انتهت مهلة الموافقة على هالاتفاق.');
     }
@@ -253,7 +246,6 @@ export default function ConversationScreen() {
         {!(ratingStatus?.request_state === 'completed' && ratingStatus.both_rated) ? (
           <VerificationBar state={verification} otherName={otherName} />
         ) : null}
-        <PhoneSharePanel conversationId={conversationId} refreshKey={lastSystemMessageId} />
         <ProviderOrderActions
           status={ratingStatus}
           onChanged={() => {
@@ -333,7 +325,6 @@ export default function ConversationScreen() {
                 remainingSeconds={pendingForMe ? remainingSeconds : 0}
                 onApprove={() => respond(true)}
                 onReject={() => respond(false)}
-                onSharePhoneChange={setSharePhone}
               />
               </>
             ) : null
