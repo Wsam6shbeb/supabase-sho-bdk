@@ -22,6 +22,7 @@ interface AgreementBubbleProps {
   /** يرجع false عند الفشل (مثلاً رصيد غير كافٍ) فيعود الزر للعمل ويمكن المحاولة ثانية. */
   onApprove: () => void | Promise<boolean | void>;
   onReject: () => void | Promise<boolean | void>;
+  /** خيار "شارك رقمي" يظهر فقط إذا مُرِّر هذا الـ callback (لم يعد مستخدماً: الأرقام تُتبادل داخل المحادثة). */
   onSharePhoneChange?: (share: boolean) => void;
 }
 
@@ -96,31 +97,33 @@ export function AgreementBubble({
 
         {decided === null ? (
           <>
-            <GuardedPressable
-              onPress={() => {
-                const next = !sharePhone;
-                setSharePhone(next);
-                onSharePhoneChange?.(next);
-              }}
-              style={styles.checkboxRow}
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  {
-                    borderColor: sharePhone ? scheme.primary : scheme.border,
-                    backgroundColor: sharePhone ? scheme.primary : 'transparent',
-                  },
-                ]}
+            {onSharePhoneChange ? (
+              <GuardedPressable
+                onPress={() => {
+                  const next = !sharePhone;
+                  setSharePhone(next);
+                  onSharePhoneChange?.(next);
+                }}
+                style={styles.checkboxRow}
               >
-                {sharePhone && (
-                  <Ionicons name="checkmark" size={14} color={scheme.primaryContrast} />
-                )}
-              </View>
-              <Text style={[styles.checkboxLabel, { color: scheme.text }]}>
-                {t('orders.chat.sharePhoneWithCustomerLabel')}
-              </Text>
-            </GuardedPressable>
+                <View
+                  style={[
+                    styles.checkbox,
+                    {
+                      borderColor: sharePhone ? scheme.primary : scheme.border,
+                      backgroundColor: sharePhone ? scheme.primary : 'transparent',
+                    },
+                  ]}
+                >
+                  {sharePhone && (
+                    <Ionicons name="checkmark" size={14} color={scheme.primaryContrast} />
+                  )}
+                </View>
+                <Text style={[styles.checkboxLabel, { color: scheme.text }]}>
+                  {t('orders.chat.sharePhoneWithCustomerLabel')}
+                </Text>
+              </GuardedPressable>
+            ) : null}
 
             <View style={styles.actions}>
               <AppButton
