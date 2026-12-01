@@ -80,6 +80,8 @@ desktop.ini
 
 # === Supabase local ===
 supabase/.temp/
+supabase/local-*.csv
+supabase/local-*.sql
 
 # === Cursor IDE ===
 .cursor/
