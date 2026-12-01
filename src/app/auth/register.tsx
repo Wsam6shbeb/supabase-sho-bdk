@@ -47,7 +47,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 interface FormErrors {
   name?: string | null;
   email?: string | null;
-  phone?: string | null;
   region?: string | null;
   password?: string | null;
   confirmPassword?: string | null;
@@ -62,7 +61,6 @@ export default function RegisterScreen() {
   const { register, isLoading, lastError, clearError } = useAuth();
 
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
   const [region, setRegion] = useState<Region | null>(null);
   const [regionPickerOpen, setRegionPickerOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -148,7 +146,6 @@ export default function RegisterScreen() {
     } else if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       next.email = t('auth.login.invalidEmail');
     }
-    if (!phone.trim()) next.phone = t('auth.register.requiredPhone');
     if (!region) next.region = t('auth.register.requiredRegion');
     if (!password) next.password = t('auth.login.requiredPassword');
     else if (password.length < 6) next.password = t('auth.login.shortPassword');
@@ -170,7 +167,8 @@ export default function RegisterScreen() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
-        phone: phone.trim(),
+        // رقم الهاتف لم يعد مطلوباً عند التسجيل.
+        phone: '',
         region_id: region ? region.id : regions[0].id,
         avatar_base64: avatarBase64,
       };
@@ -218,16 +216,6 @@ export default function RegisterScreen() {
               value={name}
               onChangeText={(val) => { setName(val); setErrors((p) => ({ ...p, name: null, form: null })); }}
               error={errors.name}
-              required
-            />
-
-            <AppTextInput
-              label={t('auth.register.phoneLabel')}
-              placeholder={t('auth.register.phonePlaceholder')}
-              type="phone"
-              value={phone}
-              onChangeText={(val) => { setPhone(val); setErrors((p) => ({ ...p, phone: null })); }}
-              error={errors.phone}
               required
             />
 
