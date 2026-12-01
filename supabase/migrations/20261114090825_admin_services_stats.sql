@@ -1,5 +1,5 @@
--- Reconstructed from the deployed production definitions on 2026-11-14.
 
+-- Reconstructed from the deployed production definitions on 2026-11-14.
 -- Restores the service demand/supply statistics RPC and its helper functions.
 
 CREATE OR REPLACE FUNCTION public.admin_stats_norm_text(p_text text)
@@ -13,7 +13,7 @@ AS $function$
              translate(lower(coalesce(p_text, '')), 'أإآٱىة', 'اااايه'),
              '[\u064B-\u065F\u0670\u0640]', '', 'g'),
            '[^\u0621-\u064Aa-z0-9]+', ' ', 'g'));
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.admin_stats_area_key(p_text text)
  RETURNS text
@@ -22,7 +22,7 @@ CREATE OR REPLACE FUNCTION public.admin_stats_area_key(p_text text)
  SET search_path TO 'pg_catalog', 'public'
 AS $function$
   select nullif(btrim(regexp_replace(public.admin_stats_norm_text(p_text), '(^| )ال(?=[^ ]{2,})', '\1', 'g')), '');
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.admin_stats_service_group(p_name text)
  RETURNS text
@@ -93,7 +93,7 @@ begin
   s := btrim(regexp_replace(s, ' +', ' ', 'g'));
   return '~' || coalesce(nullif(s, ''), n);
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.admin_services_stats(p_days integer DEFAULT 30, p_region text DEFAULT NULL::text, p_area text DEFAULT NULL::text)
  RETURNS jsonb
@@ -383,14 +383,11 @@ begin
 
   return v_result;
 end;
-$function$
+$function$;
 
-revoke all on function public.admin_stats_norm_text(text) from public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_stats_norm_text(text) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_stats_area_key(text) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_stats_service_group(text) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_services_stats(integer, text, text) FROM public, anon, authenticated;
 
-revoke all on function public.admin_stats_area_key(text) from public, anon, authenticated;
-
-revoke all on function public.admin_stats_service_group(text) from public, anon, authenticated;
-
-revoke all on function public.admin_services_stats(integer, text, text) from public, anon, authenticated;
-
-grant execute on function public.admin_services_stats(integer, text, text) to service_role;
+GRANT EXECUTE ON FUNCTION public.admin_services_stats(integer, text, text) TO service_role;

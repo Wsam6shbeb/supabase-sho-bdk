@@ -1,0 +1,248 @@
+﻿table_schema,table_name,ordinal_position,column_name,data_type,udt_name,is_nullable,column_default
+private,ai_rate_limits,1,user_id,uuid,uuid,NO,
+private,ai_rate_limits,2,bucket,text,text,NO,
+private,ai_rate_limits,3,minute_window_start,timestamp with time zone,timestamptz,NO,
+private,ai_rate_limits,4,minute_count,integer,int4,NO,0
+private,ai_rate_limits,5,day_window_start,timestamp with time zone,timestamptz,NO,
+private,ai_rate_limits,6,day_count,integer,int4,NO,0
+private,job_ad_event_log,1,user_id,uuid,uuid,NO,
+private,job_ad_event_log,2,ad_id,uuid,uuid,NO,
+private,job_ad_event_log,3,event,text,text,NO,
+private,job_ad_event_log,4,last_counted_at,timestamp with time zone,timestamptz,NO,now()
+private,match_service_provider_rate_limits,1,user_id,uuid,uuid,NO,
+private,match_service_provider_rate_limits,2,minute_window_start,timestamp with time zone,timestamptz,NO,
+private,match_service_provider_rate_limits,3,minute_count,integer,int4,NO,0
+private,match_service_provider_rate_limits,4,day_window_start,timestamp with time zone,timestamptz,NO,
+private,match_service_provider_rate_limits,5,day_count,integer,int4,NO,0
+public,agreements,1,id,uuid,uuid,NO,gen_random_uuid()
+public,agreements,2,request_id,uuid,uuid,NO,
+public,agreements,3,conversation_id,uuid,uuid,NO,
+public,agreements,4,requester_id,uuid,uuid,NO,
+public,agreements,5,provider_id,uuid,uuid,NO,
+public,agreements,6,price,numeric,numeric,YES,
+public,agreements,7,price_confidence,numeric,numeric,YES,
+public,agreements,8,price_source,text,text,YES,
+public,agreements,9,commission_amount,numeric,numeric,NO,
+public,agreements,10,currency,text,text,NO,'SYP'::text
+public,agreements,11,state,USER-DEFINED,agreement_state,NO,'pending'::agreement_state
+public,agreements,12,phone_shared,boolean,bool,NO,false
+public,agreements,13,expires_at,timestamp with time zone,timestamptz,NO,
+public,agreements,14,responded_at,timestamp with time zone,timestamptz,YES,
+public,agreements,15,rejection_reason,text,text,YES,
+public,agreements,16,created_at,timestamp with time zone,timestamptz,NO,now()
+public,app_error_log,1,id,bigint,int8,NO,
+public,app_error_log,2,user_id,uuid,uuid,NO,auth.uid()
+public,app_error_log,3,operation,text,text,NO,
+public,app_error_log,4,error_code,text,text,NO,
+public,app_error_log,5,http_status,integer,int4,NO,
+public,app_error_log,6,attempt_count,smallint,int2,NO,
+public,app_error_log,7,platform,text,text,NO,
+public,app_error_log,8,created_at,timestamp with time zone,timestamptz,NO,now()
+public,app_settings,1,key,text,text,NO,
+public,app_settings,2,value,jsonb,jsonb,NO,
+public,app_settings,3,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,audit_log,1,id,uuid,uuid,NO,gen_random_uuid()
+public,audit_log,2,actor_id,uuid,uuid,YES,
+public,audit_log,3,action,text,text,NO,
+public,audit_log,4,entity_type,text,text,NO,
+public,audit_log,5,entity_id,uuid,uuid,YES,
+public,audit_log,6,metadata,jsonb,jsonb,YES,
+public,audit_log,7,created_at,timestamp with time zone,timestamptz,NO,now()
+public,blocks,1,blocker_id,uuid,uuid,NO,
+public,blocks,2,blocked_id,uuid,uuid,NO,
+public,blocks,3,created_at,timestamp with time zone,timestamptz,NO,now()
+public,candidates,1,id,uuid,uuid,NO,gen_random_uuid()
+public,candidates,2,request_id,uuid,uuid,NO,
+public,candidates,3,provider_id,uuid,uuid,NO,
+public,candidates,4,rank,integer,int4,NO,
+public,candidates,5,match_score,numeric,numeric,YES,
+public,candidates,6,match_metadata,jsonb,jsonb,YES,
+public,candidates,7,excluded_reason,text,text,YES,
+public,candidates,8,created_at,timestamp with time zone,timestamptz,NO,now()
+public,conversation_user_archives,1,user_id,uuid,uuid,NO,auth.uid()
+public,conversation_user_archives,2,conversation_id,uuid,uuid,NO,
+public,conversation_user_archives,3,archived_at,timestamp with time zone,timestamptz,NO,now()
+public,conversations,1,id,uuid,uuid,NO,gen_random_uuid()
+public,conversations,2,request_id,uuid,uuid,NO,
+public,conversations,3,requester_id,uuid,uuid,NO,
+public,conversations,4,provider_id,uuid,uuid,NO,
+public,conversations,5,state,USER-DEFINED,conversation_state,NO,'negotiating'::conversation_state
+public,conversations,6,locked_reason,text,text,YES,
+public,conversations,7,writable_until,timestamp with time zone,timestamptz,YES,
+public,conversations,8,created_at,timestamp with time zone,timestamptz,NO,now()
+public,conversations,9,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,job_ads,1,id,uuid,uuid,NO,gen_random_uuid()
+public,job_ads,2,title,text,text,NO,
+public,job_ads,3,image_url,text,text,NO,
+public,job_ads,4,link_url,text,text,YES,
+public,job_ads,5,is_active,boolean,bool,NO,true
+public,job_ads,6,starts_at,timestamp with time zone,timestamptz,YES,
+public,job_ads,7,ends_at,timestamp with time zone,timestamptz,YES,
+public,job_ads,8,priority,integer,int4,NO,0
+public,job_ads,9,impressions,bigint,int8,NO,0
+public,job_ads,10,clicks,bigint,int8,NO,0
+public,job_ads,11,created_at,timestamp with time zone,timestamptz,NO,now()
+public,job_ads,12,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,job_blocked_words,1,id,uuid,uuid,NO,gen_random_uuid()
+public,job_blocked_words,2,word,text,text,NO,
+public,job_blocked_words,3,whole_word,boolean,bool,NO,false
+public,job_blocked_words,4,created_at,timestamp with time zone,timestamptz,NO,now()
+public,job_posts,1,id,uuid,uuid,NO,gen_random_uuid()
+public,job_posts,2,user_id,uuid,uuid,NO,
+public,job_posts,3,title,text,text,NO,
+public,job_posts,4,description,text,text,NO,
+public,job_posts,5,region,text,text,NO,
+public,job_posts,6,area,text,text,YES,
+public,job_posts,7,skills,ARRAY,_text,NO,'{}'::text[]
+public,job_posts,8,job_type,text,text,NO,'full_time'::text
+public,job_posts,9,salary_text,text,text,YES,
+public,job_posts,10,contact_type,text,text,NO,
+public,job_posts,11,contact_value,text,text,NO,
+public,job_posts,12,status,text,text,NO,'active'::text
+public,job_posts,13,hidden_reason,text,text,YES,
+public,job_posts,14,expires_at,timestamp with time zone,timestamptz,NO,(now() + '30 days'::interval)
+public,job_posts,15,created_at,timestamp with time zone,timestamptz,NO,now()
+public,job_posts,16,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,job_reports,1,id,uuid,uuid,NO,gen_random_uuid()
+public,job_reports,2,job_id,uuid,uuid,NO,
+public,job_reports,3,reporter_id,uuid,uuid,NO,
+public,job_reports,4,reason,text,text,NO,
+public,job_reports,5,details,text,text,YES,
+public,job_reports,6,status,text,text,NO,'open'::text
+public,job_reports,7,created_at,timestamp with time zone,timestamptz,NO,now()
+public,ledger_entries,1,id,uuid,uuid,NO,gen_random_uuid()
+public,ledger_entries,2,user_id,uuid,uuid,NO,
+public,ledger_entries,3,entry_type,USER-DEFINED,ledger_entry_type,NO,
+public,ledger_entries,4,amount,numeric,numeric,NO,
+public,ledger_entries,5,currency,text,text,NO,'SYP'::text
+public,ledger_entries,6,balance_after,numeric,numeric,NO,
+public,ledger_entries,7,reference_type,text,text,YES,
+public,ledger_entries,8,reference_id,uuid,uuid,YES,
+public,ledger_entries,9,idempotency_key,text,text,NO,
+public,ledger_entries,10,created_by,uuid,uuid,YES,
+public,ledger_entries,11,created_at,timestamp with time zone,timestamptz,NO,now()
+public,ledger_entries,12,sham_cash_transaction_id,text,text,YES,
+public,messages,1,id,uuid,uuid,NO,gen_random_uuid()
+public,messages,2,conversation_id,uuid,uuid,NO,
+public,messages,3,sender_id,uuid,uuid,NO,
+public,messages,4,body,text,text,NO,
+public,messages,5,message_type,USER-DEFINED,message_type,NO,'text'::message_type
+public,messages,6,client_dedupe_key,text,text,YES,
+public,messages,7,created_at,timestamp with time zone,timestamptz,NO,now()
+public,messages,8,delivered_at,timestamp with time zone,timestamptz,YES,
+public,messages,9,read_at,timestamp with time zone,timestamptz,YES,
+public,notifications,1,id,uuid,uuid,NO,gen_random_uuid()
+public,notifications,2,user_id,uuid,uuid,NO,
+public,notifications,3,type,text,text,NO,
+public,notifications,4,payload,jsonb,jsonb,NO,'{}'::jsonb
+public,notifications,5,read_at,timestamp with time zone,timestamptz,YES,
+public,notifications,6,expires_at,timestamp with time zone,timestamptz,NO,(now() + '30 days'::interval)
+public,notifications,7,created_at,timestamp with time zone,timestamptz,NO,now()
+public,phone_shares,1,agreement_id,uuid,uuid,NO,
+public,phone_shares,2,from_user_id,uuid,uuid,NO,
+public,phone_shares,3,created_at,timestamp with time zone,timestamptz,NO,now()
+public,provider_profiles,1,user_id,uuid,uuid,NO,
+public,provider_profiles,2,bio,text,text,YES,
+public,provider_profiles,3,is_available,boolean,bool,NO,true
+public,provider_profiles,4,rating_avg,numeric,numeric,NO,0
+public,provider_profiles,5,completed_services_count,integer,int4,NO,0
+public,provider_profiles,6,commitment_rate,numeric,numeric,YES,
+public,provider_profiles,7,response_speed_avg_sec,integer,int4,YES,
+public,provider_profiles,8,cancellations_count,integer,int4,NO,0
+public,provider_profiles,9,created_at,timestamp with time zone,timestamptz,NO,now()
+public,provider_profiles,10,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,provider_profiles,11,rating_count,integer,int4,NO,0
+public,provider_services,1,id,uuid,uuid,NO,gen_random_uuid()
+public,provider_services,2,provider_id,uuid,uuid,NO,
+public,provider_services,3,skill_id,uuid,uuid,YES,
+public,provider_services,4,description,text,text,NO,
+public,provider_services,5,experience_years,integer,int4,NO,0
+public,provider_services,6,price_min,numeric,numeric,NO,0
+public,provider_services,7,price_max,numeric,numeric,NO,0
+public,provider_services,8,is_active,boolean,bool,NO,true
+public,provider_services,9,created_at,timestamp with time zone,timestamptz,NO,now()
+public,provider_services,10,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,provider_services,11,structured_data,jsonb,jsonb,YES,
+public,provider_skills,1,provider_id,uuid,uuid,NO,
+public,provider_skills,2,skill_id,uuid,uuid,NO,
+public,push_tokens,1,id,uuid,uuid,NO,gen_random_uuid()
+public,push_tokens,2,user_id,uuid,uuid,NO,
+public,push_tokens,3,token,text,text,NO,
+public,push_tokens,4,platform,text,text,YES,
+public,push_tokens,5,created_at,timestamp with time zone,timestamptz,NO,now()
+public,push_tokens,6,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,ratings,1,id,uuid,uuid,NO,gen_random_uuid()
+public,ratings,2,request_id,uuid,uuid,NO,
+public,ratings,3,from_user_id,uuid,uuid,NO,
+public,ratings,4,to_user_id,uuid,uuid,NO,
+public,ratings,5,score,smallint,int2,NO,
+public,ratings,6,comment,text,text,YES,
+public,ratings,7,tags,ARRAY,_text,YES,
+public,ratings,8,auto_completed,boolean,bool,NO,false
+public,ratings,9,created_at,timestamp with time zone,timestamptz,NO,now()
+public,reports,1,id,uuid,uuid,NO,gen_random_uuid()
+public,reports,2,reporter_id,uuid,uuid,NO,
+public,reports,3,target_user_id,uuid,uuid,YES,
+public,reports,4,request_id,uuid,uuid,YES,
+public,reports,5,reason,text,text,NO,
+public,reports,6,details,text,text,YES,
+public,reports,7,status,USER-DEFINED,report_status,NO,'open'::report_status
+public,reports,8,created_at,timestamp with time zone,timestamptz,NO,now()
+public,reports,9,resolution,text,text,YES,
+public,reports,10,resolved_by,uuid,uuid,YES,
+public,reports,11,resolved_at,timestamp with time zone,timestamptz,YES,
+public,reports,12,resolution_note,text,text,YES,
+public,service_requests,1,id,uuid,uuid,NO,gen_random_uuid()
+public,service_requests,2,requester_id,uuid,uuid,NO,
+public,service_requests,3,raw_text,text,text,NO,
+public,service_requests,4,structured_data,jsonb,jsonb,YES,
+public,service_requests,5,urgency,USER-DEFINED,request_urgency,NO,'normal'::request_urgency
+public,service_requests,6,region,text,text,YES,
+public,service_requests,7,state,USER-DEFINED,request_state,NO,'draft'::request_state
+public,service_requests,8,needs_clarification,boolean,bool,NO,false
+public,service_requests,9,clarification_question,text,text,YES,
+public,service_requests,10,ai_confidence,numeric,numeric,YES,
+public,service_requests,11,matched_at,timestamp with time zone,timestamptz,YES,
+public,service_requests,12,completed_at,timestamp with time zone,timestamptz,YES,
+public,service_requests,13,cancelled_at,timestamp with time zone,timestamptz,YES,
+public,service_requests,14,created_at,timestamp with time zone,timestamptz,NO,now()
+public,service_requests,15,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,service_requests,16,service_area,text,text,YES,
+public,service_requests,17,additional_info,text,text,YES,
+public,service_requests,18,provider_finished_at,timestamp with time zone,timestamptz,YES,
+public,skills,1,id,uuid,uuid,NO,gen_random_uuid()
+public,skills,2,name,text,text,NO,
+public,users,1,id,uuid,uuid,NO,
+public,users,2,full_name,text,text,NO,
+public,users,3,phone,text,text,YES,
+public,users,4,region,text,text,YES,
+public,users,5,avatar_url,text,text,YES,
+public,users,6,is_provider,boolean,bool,NO,false
+public,users,7,is_admin,boolean,bool,NO,false
+public,users,8,verification_status,USER-DEFINED,verification_status,NO,'pending'::verification_status
+public,users,9,status,text,text,NO,'active'::text
+public,users,10,created_at,timestamp with time zone,timestamptz,NO,now()
+public,users,11,updated_at,timestamp with time zone,timestamptz,NO,now()
+public,users,12,phone_verified_at,timestamp with time zone,timestamptz,YES,
+public,users,13,deleted_at,timestamp with time zone,timestamptz,YES,
+public,users,14,rating_avg,numeric,numeric,NO,5.00
+public,users,15,rating_count,integer,int4,NO,0
+public,users,16,admin_role,text,text,YES,
+public,users,17,topup_code,text,text,YES,
+public,users,18,display_name,text,text,YES,
+public,users,19,display_name_normalized,text,text,YES,
+public,users,20,display_name_changed_at,timestamp with time zone,timestamptz,YES,
+public,users,21,display_name_prompted_at,timestamp with time zone,timestamptz,YES,
+public,verifications,1,id,uuid,uuid,NO,gen_random_uuid()
+public,verifications,2,user_id,uuid,uuid,NO,
+public,verifications,3,id_document_url,text,text,YES,
+public,verifications,4,selfie_url,text,text,YES,
+public,verifications,5,status,USER-DEFINED,verification_status,NO,'pending'::verification_status
+public,verifications,6,rejection_reason,text,text,YES,
+public,verifications,7,reviewed_by,uuid,uuid,YES,
+public,verifications,8,reviewed_at,timestamp with time zone,timestamptz,YES,
+public,verifications,9,created_at,timestamp with time zone,timestamptz,NO,now()
+public,wallets,1,user_id,uuid,uuid,NO,
+public,wallets,2,currency,text,text,NO,'SYP'::text
+public,wallets,3,available_balance,numeric,numeric,NO,0
+public,wallets,4,updated_at,timestamp with time zone,timestamptz,NO,now()

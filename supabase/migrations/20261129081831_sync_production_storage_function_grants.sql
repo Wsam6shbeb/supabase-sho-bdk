@@ -1,0 +1,5 @@
+-- Intentionally no-op.
+-- Local Supabase bootstrap grants postgres EXECUTE on these
+-- storage lifecycle functions. Production does not have these
+-- grants. They are environment-specific and must not be changed
+-- by application migrations.
