@@ -47,22 +47,21 @@ function AppEntry() {
   const { isInitialized, user } = useAuth();
   const theme = useTheme();
   const scheme = Colors[theme];
-  // نعتمد على قيم بسيطة (المعرّف ووجود الهاتف) وليس على كائن user نفسه:
+  // نعتمد على قيم بسيطة (المعرّف وحالة سؤال الاسم) وليس على كائن user نفسه:
   // أي تحديث للكائن (تجديد توكن، إعادة تحميل الملف) كان يعيد تنفيذ router.replace
   // ويرجّع المستخدم للرئيسية وهو داخل صفحة أخرى.
   const userId = user?.id ?? null;
-  const hasPhone = Boolean(user?.phone);
   const displayNamePrompted = user?.display_name_prompted_at !== null;
 
   useEffect(() => {
     if (!isInitialized) return;
     if (userId) {
-      // لا أحد يدخل التطبيق بدون رقم هاتف (يُطلب مرة واحدة بعد أول تسجيل دخول)
-      router.replace(!hasPhone ? '/auth/complete-phone' : displayNamePrompted ? '/(drawer)/(tabs)' : '/auth/complete-display-name');
+      // رقم الهاتف لم يعد مطلوباً للدخول: المستخدم يذهب مباشرة للرئيسية (أو لسؤال الاسم المستعار أول مرة).
+      router.replace(displayNamePrompted ? '/(drawer)/(tabs)' : '/auth/complete-display-name');
     } else {
       router.replace('/auth/login');
     }
-  }, [isInitialized, userId, hasPhone, displayNamePrompted]);
+  }, [isInitialized, userId, displayNamePrompted]);
 
   if (!isInitialized) {
     return (
@@ -75,25 +74,19 @@ function AppEntry() {
   return null;
 }
 
-// [شرح الدالة: PhoneGate] يمنع الوصول لأي شاشة (حتى عبر إشعار/رابط) قبل إدخال رقم الهاتف.
-function PhoneGate() {
+// [شرح الدالة: DisplayNameGate] يمنع الوصول لأي شاشة (حتى عبر إشعار/رابط) قبل سؤال الاسم المستعار أول مرة.
+function DisplayNameGate() {
   const { isInitialized, user } = useAuth();
   const pathname = usePathname();
   const hasUser = Boolean(user);
-  const hasPhone = Boolean(user?.phone);
   const displayNamePrompted = user?.display_name_prompted_at !== null;
 
   useEffect(() => {
     if (!isInitialized || !hasUser) return;
-    if (!hasPhone) {
-      if (pathname === '/' || pathname === '/auth/complete-phone') return;
-      router.replace('/auth/complete-phone');
-      return;
-    }
     if (displayNamePrompted) return;
     if (pathname === '/' || pathname === '/auth/complete-display-name') return;
     router.replace('/auth/complete-display-name');
-  }, [isInitialized, hasUser, hasPhone, displayNamePrompted, pathname]);
+  }, [isInitialized, hasUser, displayNamePrompted, pathname]);
 
   return null;
 }
@@ -158,7 +151,7 @@ function RootStack() {
           <Stack.Screen name="jobs/mine" options={{ headerShown: false, animation: 'slide_from_right' }} />
         </Stack>
         <AppEntry />
-        <PhoneGate />
+        <DisplayNameGate />
       </View>
     </ThemeProvider>
   );
