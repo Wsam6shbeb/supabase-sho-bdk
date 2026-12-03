@@ -13,7 +13,6 @@ import { KEYBOARD_AVOIDING_BEHAVIOR } from '@/constants/keyboard';
 import { GuardedPressable } from '@/components/ui/GuardedPressable';
 import { ChatBubble } from '@/components/orders/ChatBubble';
 import { ChatBlockedNotice } from '@/components/orders/ChatBlockedNotice';
-import { PhoneSharePanel } from '@/components/orders/PhoneSharePanel';
 import { WrongAccountNotice } from '@/components/orders/WrongAccountNotice';
 import { ChatInput } from '@/components/orders/ChatInput';
 import { BottomInsetSpacer } from '@/components/ui/BottomInsetSpacer';
@@ -74,7 +73,6 @@ export default function ChatScreen() {
   const initialProviderId = params.provider_id as string;
   const [activeProviderId, setActiveProviderId] = useState(initialProviderId);
   const [showCustomerConfirm, setShowCustomerConfirm] = useState(false);
-  const [sharePhone, setSharePhone] = useState(false);
 
   // 🧪 زر تجربة مؤقت — يخليك تشوف الشاشة كأنك مقدم الخدمة عشان تجرب موافقة/رفض
   // الاتفاق (ما في حساب مقدم خدمة حقيقي بعد). يُحذف لما يصير في حساب مقدم خدمة حقيقي.
@@ -121,6 +119,7 @@ export default function ChatScreen() {
     notifyTyping,
     writeStatus,
     refreshWriteStatus,
+    phoneNumbersAllowed,
   } = useConversation({ conversationId, myId, ensureConversationId });
 
   // الرسالة الترحيبية وفقاعة الاتفاق تأتيان من حالة التطبيق (وليستا من السيرفر)
@@ -161,14 +160,14 @@ export default function ChatScreen() {
       provider.id,
       user?.name ?? 'العميل',
       currentMessages,
-      sharePhone,
+      // مشاركة الرقم عبر التطبيق ملغاة: الطرفان يتبادلان أرقامهما داخل المحادثة بعد الاتفاق.
+      false,
     );
     if (!result.ok) {
       Alert.alert('', result.error ?? 'تعذر إرسال طلب الاتفاق. حاول مرة أخرى.');
       return;
     }
     setShowCustomerConfirm(false);
-    setSharePhone(false);
   };
 
 // [شرح الدالة: handleCompleteOrder] يطلب تأكيد إتمام الخدمة قبل الانتقال إلى التقييم.
@@ -339,11 +338,6 @@ export default function ChatScreen() {
           onSelect={handleSwitchProvider}
         />
 
-        <PhoneSharePanel
-          conversationId={conversationId}
-          refreshKey={[...remoteMessages].reverse().find((m) => m.is_system)?.id ?? null}
-        />
-
         <FlatList
           removeClippedSubviews={false}
           data={currentMessages}
@@ -504,28 +498,6 @@ export default function ChatScreen() {
               <Text style={[styles.confirmPriceValue, { color: scheme.text }]}>{extractPriceFromChat(currentMessages) != null ? `${extractPriceFromChat(currentMessages)} ل.س` : 'غير محددة — اكتبوا السعر النهائي بوضوح في المحادثة'}</Text>
             </View>
 
-            <GuardedPressable
-              onPress={() => setSharePhone(!sharePhone)}
-              style={styles.checkboxRow}
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  {
-                    borderColor: sharePhone ? scheme.primary : scheme.border,
-                    backgroundColor: sharePhone ? scheme.primary : 'transparent',
-                  },
-                ]}
-              >
-                {sharePhone && (
-                  <Ionicons name="checkmark" size={14} color={scheme.primaryContrast} />
-                )}
-              </View>
-              <Text style={[styles.checkboxLabel, { color: scheme.text }]}>
-                {t('orders.chat.sharePhoneLabel')}
-              </Text>
-            </GuardedPressable>
-
             <View style={styles.confirmActions}>
               <AppButton
                 title={t('orders.chat.confirmBtn')}
@@ -559,6 +531,7 @@ export default function ChatScreen() {
               onSend={handleSend}
               onChangeText={notifyTyping}
               disabled={!canSendMessage}
+              allowPhoneNumbers={phoneNumbersAllowed}
               placeholder={
                 canSendMessage
                   ? t('orders.chat.inputPlaceholder')
@@ -703,25 +676,6 @@ const styles = StyleSheet.create({
     writingDirection: 'rtl',
     textAlign: 'right',
     marginBottom: Spacing.three,
-  },
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Spacing.three,
-    gap: Spacing.two,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: Radii.sm,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxLabel: {
-    fontSize: FontSizes.sm,
-    writingDirection: 'rtl',
-    flex: 1,
   },
   confirmPriceRow: {
     padding: Spacing.three,
