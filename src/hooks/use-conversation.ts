@@ -56,6 +56,16 @@ export function useConversation({ conversationId, myId, ensureConversationId }: 
     convRef.current = conversationId;
   }, [myId, conversationId]);
 
+  // أرقام الهاتف مسموحة بهالمحادثة؟ السيرفر هو مصدر الحقيقة (فقط بعد تأكيد الاتفاق وخصم العمولة).
+  // الحقل يأتي مع حالة الكتابة، وتتحدّث الحالة عند وصول أي رسالة نظام (مثل "تم خصم العمولة").
+  const phoneNumbersAllowed =
+    (writeStatus as (WriteStatus & { phone_numbers_allowed?: boolean }) | null)
+      ?.phone_numbers_allowed === true;
+  const phoneAllowedRef = useRef(phoneNumbersAllowed);
+  useEffect(() => {
+    phoneAllowedRef.current = phoneNumbersAllowed;
+  }, [phoneNumbersAllowed]);
+
   // هل أستطيع الكتابة؟ (حظر من أحد الطرفين، أو محادثة مغلقة). السيرفر هو مصدر الحقيقة.
   const refreshWriteStatus = useCallback(async (): Promise<WriteStatus | null> => {
     const id = convRef.current;
@@ -258,9 +268,11 @@ export function useConversation({ conversationId, myId, ensureConversationId }: 
       if (error && error !== 'DUPLICATE') {
         if (error.includes('PHONE_NUMBER_NOT_ALLOWED')) {
           setMessages((prev) => prev.filter((m) => m.id !== clientKey));
+          // قد تكون حالتنا المحلية قديمة (مثلاً الاتفاق انلغى): نحدّثها من السيرفر.
+          void refreshWriteStatus();
           Alert.alert(
             'تعذّر إرسال الرسالة',
-            'مشاركة أرقام الهاتف داخل المحادثة غير مسموحة. تابع التواصل والاتفاق من خلال التطبيق.',
+            'يمكنكما تبادل أرقام الهواتف بعد تأكيد الاتفاق وخصم العمولة. اكتب الرسالة بدون رقم هاتف.',
           );
           return;
         }
@@ -284,10 +296,10 @@ export function useConversation({ conversationId, myId, ensureConversationId }: 
 
   const send = useCallback(
     async (text: string) => {
-      if (containsPhoneNumber(text)) {
+      if (!phoneAllowedRef.current && containsPhoneNumber(text)) {
         Alert.alert(
-          'مشاركة أرقام الهاتف غير مسموحة',
-          'اكتب رسالتك بدون رقم هاتف، وتابع الاتفاق من خلال التطبيق.',
+          'لا يمكن إرسال رقم هاتف الآن',
+          'يمكنكما تبادل أرقام الهواتف بعد تأكيد الاتفاق وخصم العمولة. اكتب رسالتك بدون رقم هاتف.',
         );
         return;
       }
@@ -326,5 +338,15 @@ export function useConversation({ conversationId, myId, ensureConversationId }: 
     [messages, deliver, setStatus],
   );
 
-  return { messages, send, retry, partnerTyping, notifyTyping, loadFailed, writeStatus, refreshWriteStatus };
+  return {
+    messages,
+    send,
+    retry,
+    partnerTyping,
+    notifyTyping,
+    loadFailed,
+    writeStatus,
+    refreshWriteStatus,
+    phoneNumbersAllowed,
+  };
 }
