@@ -79,7 +79,17 @@ export default function ConversationScreen() {
     };
   }, [conversationId, myId]);
 
-  const { messages, send, retry, partnerTyping, notifyTyping, loadFailed, writeStatus, refreshWriteStatus } = useConversation({
+  const {
+    messages,
+    send,
+    retry,
+    partnerTyping,
+    notifyTyping,
+    loadFailed,
+    writeStatus,
+    refreshWriteStatus,
+    phoneNumbersAllowed,
+  } = useConversation({
     conversationId: conversationId || null,
     myId,
   });
@@ -358,7 +368,11 @@ export default function ConversationScreen() {
             onUnblock={blockReason === 'blocked_by_me' ? handleUnblock : undefined}
           />
         ) : (
-          <ChatInput onSend={(text) => void send(text)} onChangeText={notifyTyping} />
+          <ChatInput
+            onSend={(text) => void send(text)}
+            onChangeText={notifyTyping}
+            allowPhoneNumbers={phoneNumbersAllowed}
+          />
         )}
 
         {/* مساحة لأزرار النظام السفلية حتى لا يختفي حقل الكتابة خلفها */}
