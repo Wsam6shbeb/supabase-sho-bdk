@@ -20,10 +20,21 @@ interface ChatInputProps {
   onChangeText?: (text: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  /**
+   * مسموح بكتابة أرقام الهاتف؟ يحدده السيرفر: فقط بعد تأكيد الاتفاق وخصم العمولة.
+   * (السيرفر يرفض الرقم قبل ذلك مهما كان ما يفعله التطبيق.)
+   */
+  allowPhoneNumbers?: boolean;
 }
 
 // [شرح الدالة: ChatInput] يعرض حقل كتابة الرسالة وزر الإرسال داخل المحادثة.
-export function ChatInput({ onSend, onChangeText, disabled, placeholder }: ChatInputProps) {
+export function ChatInput({
+  onSend,
+  onChangeText,
+  disabled,
+  placeholder,
+  allowPhoneNumbers = false,
+}: ChatInputProps) {
   const theme = useTheme();
   const scheme = Colors[theme];
   const [text, setText] = useState('');
@@ -33,8 +44,10 @@ export function ChatInput({ onSend, onChangeText, disabled, placeholder }: ChatI
   const handleSend = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    if (containsPhoneNumber(trimmed)) {
-      setValidationError('مشاركة أرقام الهاتف داخل المحادثة غير مسموحة. اكتب الرسالة بدون رقم هاتف.');
+    if (!allowPhoneNumbers && containsPhoneNumber(trimmed)) {
+      setValidationError(
+        'يمكنكما تبادل أرقام الهواتف بعد تأكيد الاتفاق وخصم العمولة. اكتب الرسالة بدون رقم هاتف.',
+      );
       return;
     }
     setValidationError(null);
