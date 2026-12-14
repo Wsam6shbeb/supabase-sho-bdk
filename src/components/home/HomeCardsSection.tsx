@@ -1,21 +1,15 @@
 // ===============================================================
 // شرح الملف: قسم بطاقات الرئيسية (النسخة 2): طلبات الناس وخدمات المقدّمين كبطاقات.
 // يظهر فقط عندما يكون مفتاح home_v2_enabled مفعّلاً في app_settings؛ وإلا تبقى الرئيسية القديمة كما هي.
-// زر "تواصل معي" على بطاقة الطلب = إبداء اهتمام (يصير المستخدم مرشحاً ويصل صاحب الطلب إشعار، بلا ضمان للرد).
-// زر "تواصل معي" على بطاقة الخدمة المعروضة لم يُربط بعد (بانتظار قرار آلية عمله).
+// بطاقة الطلب: بدون أي زر، وتحتها سطر صغير؛ لأن الطلب يُبحث له عن مقدّمين تلقائياً عبر نظام المطابقة.
+// بطاقة الخدمة المعروضة: زر "تواصل معي" (فتح محادثة مع المقدّم) يُضاف في خطوة لاحقة بعد دالة الطلب المباشر.
 // ===============================================================
 
-import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { GuardedPressable } from '@/components/ui/GuardedPressable';
 import { Colors, FontSizes, FontWeights, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import {
-  expressInterest,
-  fetchHomeCards,
-  type ExpressInterestResult,
-  type HomeCard,
-} from '@/services/homeCards';
+import { fetchHomeCards, type HomeCard } from '@/services/homeCards';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -28,16 +22,6 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'request', label: 'مطلوب' },
   { key: 'offer', label: 'معروض' },
 ];
-
-const RESULT_TEXT: Record<ExpressInterestResult, string> = {
-  sent: 'تم إرسال اهتمامك لصاحب الطلب. سيصله إشعار، ولا يوجد ضمان للرد.',
-  already_sent: 'سبق أن أبديت اهتمامك بهذا الطلب.',
-  not_provider: 'فعّل ملف مقدّم الخدمة أولاً من زر «أقدّم خدمة» بالأعلى، وكن متاحاً لاستقبال الطلبات.',
-  insufficient_balance: 'رصيدك لا يكفي لإبداء الاهتمام. اشحن رصيدك أولاً.',
-  unavailable: 'هذا الطلب لم يعد متاحاً.',
-  own_request: 'هذا طلبك أنت.',
-  error: 'تعذر إرسال اهتمامك، حاول مرة أخرى.',
-};
 
 const cardKey = (card: HomeCard): string =>
   card.kind === 'request' ? `r_${card.requestId}` : `o_${card.serviceId}`;
@@ -60,9 +44,6 @@ export function HomeCardsSection() {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [interested, setInterested] = useState<Record<string, boolean>>({});
-  const [notes, setNotes] = useState<Record<string, { text: string; ok: boolean }>>({});
 
   // تأخير بسيط للبحث حتى لا نرسل طلباً مع كل حرف.
   useEffect(() => {
@@ -86,32 +67,12 @@ export function HomeCardsSection() {
     }, [debouncedQuery]),
   );
 
-  const handleInterest = async (card: HomeCard) => {
-    const key = cardKey(card);
-    if (busyKey || !card.requestId) return;
-    setBusyKey(key);
-    const result = await expressInterest(card.requestId);
-    setBusyKey(null);
-    if (result === 'sent' || result === 'already_sent') {
-      setInterested((prev) => ({ ...prev, [key]: true }));
-    }
-    if (result === 'unavailable') {
-      setCards((prev) => prev.filter((c) => cardKey(c) !== key));
-    }
-    setNotes((prev) => ({
-      ...prev,
-      [key]: { text: RESULT_TEXT[result], ok: result === 'sent' || result === 'already_sent' },
-    }));
-  };
-
   const visible = filter === 'all' ? cards : cards.filter((c) => c.kind === filter);
 
   const renderCard = (card: HomeCard) => {
     const key = cardKey(card);
     const isRequest = card.kind === 'request';
     const accent = isRequest ? scheme.primary : scheme.success;
-    const done = interested[key] === true || card.alreadyInterested;
-    const note = notes[key];
     const hasRating = !isRequest && card.ratingAvg !== null && (card.ratingCount ?? 0) > 0;
 
     return (
@@ -149,28 +110,14 @@ export function HomeCardsSection() {
           </View>
         )}
 
-        {isRequest && !card.isMine && (
-          <AppButton
-            title={done ? 'تم إرسال اهتمامك' : 'تواصل معي'}
-            size="sm"
-            variant={done ? 'secondary' : 'primary'}
-            fullWidth={false}
-            disabled={done}
-            loading={busyKey === key}
-            onPress={() => void handleInterest(card)}
-            style={styles.cardButton}
-          />
-        )}
-        {card.isMine && (
-          <Text style={[styles.mineText, { color: scheme.textTertiary }]}>
-            {isRequest ? 'هذا طلبك' : 'هذه خدمتك'}
+        {isRequest && (
+          <Text style={[styles.infoText, { color: scheme.textTertiary }]}>
+            {card.isMine ? 'هذا طلبك. تم عرضه على مقدمي الخدمة' : 'تم عرض هذا الطلب على مقدمي الخدمة'}
           </Text>
         )}
-        {note ? (
-          <Text style={[styles.noteText, { color: note.ok ? scheme.success : scheme.danger }]}>
-            {note.text}
-          </Text>
-        ) : null}
+        {!isRequest && card.isMine && (
+          <Text style={[styles.infoText, { color: scheme.textTertiary }]}>هذه خدمتك</Text>
+        )}
       </AppCard>
     );
   };
@@ -328,15 +275,8 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.xs,
     writingDirection: 'rtl',
   },
-  cardButton: { marginTop: Spacing.one },
-  mineText: {
+  infoText: {
     fontSize: FontSizes.xs,
-    textAlign: 'right',
-    writingDirection: 'rtl',
-  },
-  noteText: {
-    fontSize: FontSizes.xs,
-    lineHeight: FontSizes.sm + 4,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
