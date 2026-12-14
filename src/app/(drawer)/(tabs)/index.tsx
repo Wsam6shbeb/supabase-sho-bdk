@@ -9,6 +9,7 @@
 // الشاشة الرئيسية
 // ═══════════════════════════════════════════════════════════
 
+import { HomeCardsSection } from '@/components/home/HomeCardsSection';
 import { AppCard } from '@/components/ui/AppCard';
 import { GuardedPressable } from '@/components/ui/GuardedPressable';
 import { Colors, FontSizes, FontWeights, Radii, Spacing } from '@/constants/theme';
@@ -54,6 +55,8 @@ export default function HomeTab() {
   const feed = useMemo(() => buildHomeFeed(feedEntries, tips), [feedEntries, tips]);
   const [tipIntervalMs, setTipIntervalMs] = useState(6000);
   const [currentTipIndex, setCurrentTipIndex] = useState(0);
+  // مفتاح تفعيل الرئيسية الجديدة (بطاقات). مطفي افتراضياً فتبقى الرئيسية القديمة كما هي.
+  const [homeV2, setHomeV2] = useState(false);
 
   const flatListRef = useRef<FlatList<HomeFeedItem>>(null);
 
@@ -67,9 +70,10 @@ export default function HomeTab() {
           const { data, error } = await supabase
             .from('app_settings')
             .select('key, value')
-            .in('key', ['home_tips', 'home_tips_interval_seconds']);
+            .in('key', ['home_tips', 'home_tips_interval_seconds', 'home_v2_enabled']);
           if (error || !active || !data) return;
           const values = Object.fromEntries(data.map((row) => [row.key, row.value]));
+          if (active) setHomeV2(values.home_v2_enabled === true);
           const configuredTips = values.home_tips;
           if (Array.isArray(configuredTips)) {
             const visibleTips = configuredTips
@@ -284,8 +288,12 @@ export default function HomeTab() {
           </GuardedPressable>
         </View>
 
-        {/* Quick Tips — Carousel مع دوران تلقائي */}
-        {feed.length > 0 && <View style={styles.tipsSection}>
+        {/* الرئيسية الجديدة (بطاقات الطلبات والخدمات) عند تفعيل المفتاح، وإلا الشريط القديم */}
+        {homeV2 ? (
+          <HomeCardsSection />
+        ) : feed.length > 0 ? (
+        /* Quick Tips — Carousel مع دوران تلقائي */
+        <View style={styles.tipsSection}>
           <View style={styles.tipsHeader}>
             <Ionicons name="bulb-outline" size={20} color={scheme.warning} />
             <Text style={[styles.tipsTitle, { color: scheme.text }]}>
@@ -373,7 +381,8 @@ export default function HomeTab() {
               />
             ))}
           </View>
-        </View>}
+        </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
