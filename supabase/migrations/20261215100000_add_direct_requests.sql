@@ -7,6 +7,14 @@
 -- بعدها المحادثة والاتفاق والعمولة والخصم تمشي على مسارها الحالي بدون أي تغيير.
 -- الطلب المباشر لا يُبحث له عن مرشحين آخرين (لا يمرّ على المطابقة) ويُخفى من الفيد.
 --
+-- قاعدة إعادة استخدام المحادثة (المعتمدة):
+--   نرجع لمحادثة قديمة فقط إذا كانت (مفتوحة) و(لنفس الخدمة بالضبط: نفس service_id).
+--   - منتهية باتفاق / مغلقة دون اتفاق  => محادثة جديدة
+--   - مفتوحة لكن لخدمة مختلفة            => محادثة جديدة
+--   - مفتوحة ولنفس الخدمة                => نفس المحادثة القديمة
+--   تمييز الخدمة: معرّف الخدمة محفوظ على الطلب المباشر (structured_data.provider_service_id)،
+--   والمحادثات التي أنشأتها المطابقة العادية ليس لها خدمة محددة فلا يُعاد استخدامها هنا.
+--
 -- ما يلمسه هذا الملف (كله إضافات صغيرة، لا حذف ولا تغيير بالسلوك الحالي):
 --  1) عمود is_direct على service_requests (افتراضي false، فكل الطلبات القديمة لا تتأثر).
 --  2) تريغر يمنع العميل (authenticated/anon) من كتابة is_direct بنفسه؛ فقط الدوال الداخلية.
@@ -177,12 +185,16 @@ begin
   -- ضغطتان متتاليتان لا تنشئان محادثتين.
   perform pg_advisory_xact_lock(hashtextextended(v_uid::text || ':' || v_provider::text, 0));
 
-  -- إن وُجدت محادثة مفتوحة بين الاثنين نرجع إليها بدل إنشاء جديدة (مثلاً بعد فك الحظر).
+  -- نرجع لمحادثة قديمة فقط إذا كانت مفتوحة ولنفس الخدمة بالضبط (نفس service_id).
+  -- منتهية باتفاق، أو مغلقة، أو لخدمة مختلفة، أو أنشأتها المطابقة العادية (بدون خدمة محددة) => محادثة جديدة.
   select cv.id, cv.request_id into v_conv, v_request_id
     from public.conversations cv
+    join public.service_requests sr on sr.id = cv.request_id
    where cv.requester_id = v_uid
      and cv.provider_id = v_provider
      and cv.state in ('negotiating', 'agreement_pending', 'active', 'locked_temp')
+     and sr.is_direct
+     and sr.structured_data->>'provider_service_id' = v_service.id::text
    order by cv.created_at desc
    limit 1;
   if v_conv is not null then
