@@ -1,8 +1,9 @@
 // ===============================================================
 // شرح الملف: خدمة بطاقات الرئيسية (النسخة 2).
 // - fetchHomeCards: تجلب طلبات الناس وخدمات المقدّمين كبطاقات (بدون أسماء أو أرقام؛ التنظيف كله في دالة قاعدة البيانات).
-// - expressInterest: زر "تواصل معي" على بطاقة الطلب = إبداء اهتمام (المستخدم يصير مرشحاً ويصل صاحب الطلب إشعار).
-// أي فشل في الجلب يعيد قائمة فارغة، وأخطاء الاهتمام تُرجَع كرموز واضحة بدل رمي استثناء.
+// - startDirectConversation: زر "تواصل معي" على بطاقة الخدمة المعروضة؛ تنشئ طلباً مباشراً وتفتح المحادثة (كله في دالة قاعدة البيانات).
+// - expressInterest: دالة إبداء الاهتمام القديمة؛ باقية بالكود فقط وغير مستخدمة على بطاقات الرئيسية.
+// أي فشل في الجلب يعيد قائمة فارغة، وأخطاء الفتح تُرجَع كرموز واضحة بدل رمي استثناء.
 // ===============================================================
 import { logError } from '@/services/logger';
 import { supabase } from '@/services/supabase';
@@ -30,6 +31,18 @@ export type ExpressInterestResult =
   | 'unavailable'
   | 'own_request'
   | 'error';
+
+export type DirectConversationErrorCode =
+  | 'blocked_by_me'
+  | 'unavailable'
+  | 'own_service'
+  | 'inactive'
+  | 'not_authenticated'
+  | 'error';
+
+export type DirectConversationResult =
+  | { ok: true; conversationId: string; requestId: string; providerId: string; reused: boolean }
+  | { ok: false; code: DirectConversationErrorCode };
 
 type RpcResult = Promise<{ data: unknown; error: { message: string } | null }>;
 const rpc = (fn: string, args?: Record<string, unknown>): RpcResult =>
@@ -77,6 +90,35 @@ export async function fetchHomeCards(query?: string, limit = 30): Promise<HomeCa
   } catch (err) {
     logError('[homeCards] تعذر جلب بطاقات الرئيسية:', err);
     return [];
+  }
+}
+
+/** "تواصل معي" على بطاقة خدمة معروضة: يفتح محادثة مع مقدّم الخدمة (أو يرجع لمحادثة مفتوحة لنفس الخدمة). */
+export async function startDirectConversation(serviceId: string): Promise<DirectConversationResult> {
+  try {
+    const { data, error } = await rpc('start_direct_conversation', { p_service_id: serviceId });
+    if (error) {
+      const message = error.message ?? '';
+      if (message.includes('BLOCKED_BY_ME')) return { ok: false, code: 'blocked_by_me' };
+      if (message.includes('PROVIDER_UNAVAILABLE')) return { ok: false, code: 'unavailable' };
+      if (message.includes('CANNOT_CONTACT_SELF')) return { ok: false, code: 'own_service' };
+      if (message.includes('ACCOUNT_INACTIVE')) return { ok: false, code: 'inactive' };
+      if (message.includes('NOT_AUTHENTICATED')) return { ok: false, code: 'not_authenticated' };
+      logError('[homeCards] تعذر فتح المحادثة المباشرة:', error);
+      return { ok: false, code: 'error' };
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    const conversationId = asString(row.conversation_id);
+    const requestId = asString(row.request_id);
+    const providerId = asString(row.provider_id);
+    if (!conversationId || !requestId || !providerId) {
+      logError('[homeCards] رد غير مكتمل من start_direct_conversation:', data);
+      return { ok: false, code: 'error' };
+    }
+    return { ok: true, conversationId, requestId, providerId, reused: row.reused === true };
+  } catch (err) {
+    logError('[homeCards] تعذر فتح المحادثة المباشرة:', err);
+    return { ok: false, code: 'error' };
   }
 }
 
