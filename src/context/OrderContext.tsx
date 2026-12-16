@@ -169,6 +169,12 @@ export interface OrderContextValue {
   closeChat: (threadId: string) => void;
   getThreadByProviderId: (providerId: string) => ChatThread | undefined;
   getProviderById: (providerId: string) => ServiceProvider | undefined;
+  /**
+   * يركّز التطبيق على طلب محدد موجود في السيرفر (مثلاً طلب مباشر فُتح من بطاقة خدمة)
+   * ويستعيد محادثاته واتفاقه، ويستبدل به الطلب الحالي (التطبيق يتعامل مع طلب واحد في كل مرة).
+   * يرجع false إذا تعذر الاستعادة (الطلب لم يعد مفتوحاً أو فشل الاتصال).
+   */
+  focusOrder: (requestId: string) => Promise<boolean>;
 
   hasCompletedOrderWith: (providerId: string) => boolean;
   requestProviderAgain: (provider: ServiceProvider, description: string) => Order;
@@ -921,6 +927,24 @@ additional_info:
       unsubscribe();
     };
   }, [user?.id, applyServerState]);
+
+  // تركيز التطبيق على طلب محدد (مثلاً طلب مباشر فُتح من بطاقة خدمة): نستبدل الطلب الحالي به
+  // ونعيد بناء محادثاته واتفاقه من السيرفر. التطبيق يتعامل مع طلب واحد في كل مرة.
+  const focusOrder = useCallback(
+    async (requestId: string): Promise<boolean> => {
+      if (!user?.id) return false;
+      const result = await loadMyConversations(user.id, requestId);
+      if (!result) return false;
+      clearTimer();
+      currentOrderRef.current = null;
+      setCurrentOrder(null);
+      setCandidatesState([]);
+      setActiveChats([]);
+      applyServerState(result);
+      return true;
+    },
+    [user?.id, clearTimer, applyServerState],
+  );
 
   // ═══════════════════════════════════════════════════════════
   // Order
@@ -1746,6 +1770,7 @@ additional_info: skill.additional_info?.trim() || '',
       closeChat,
       getThreadByProviderId,
       getProviderById,
+      focusOrder,
       hasCompletedOrderWith,
       requestProviderAgain,
       customerAgrees,
@@ -1808,6 +1833,7 @@ additional_info: skill.additional_info?.trim() || '',
       closeChat,
       getThreadByProviderId,
       getProviderById,
+      focusOrder,
       hasCompletedOrderWith,
       requestProviderAgain,
       customerAgrees,
