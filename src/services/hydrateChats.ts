@@ -72,8 +72,15 @@ function mapVerification(status: string | null): ServiceProvider['verification_s
   return status === 'approved' ? 'verified' : 'not_verified';
 }
 
-/** يرجع null إذا لا توجد محادثات مفتوحة لاستعادتها (أو عند الفشل). */
-export async function loadMyConversations(userId: string): Promise<HydratedChats | null> {
+/**
+ * يرجع null إذا لا توجد محادثات مفتوحة لاستعادتها (أو عند الفشل).
+ * إذا مُرّر preferredRequestId (مثلاً طلب مباشر من بطاقة خدمة) نستعيد هذا الطلب بالذات،
+ * وإن لم يكن مفتوحاً نرجع null؛ وبدونه نستعيد آخر طلب مفتوح كالمعتاد.
+ */
+export async function loadMyConversations(
+  userId: string,
+  preferredRequestId?: string,
+): Promise<HydratedChats | null> {
   try {
     // هذه الاستعادة تبني حالة الطلب المحلية القديمة، وهي مهيأة لطالب الخدمة فقط.
     // محادثات المستخدم بصفته الطرف الآخر تُفتح من صندوق الوارد عبر conversation_id الحقيقي،
@@ -96,9 +103,10 @@ export async function loadMyConversations(userId: string): Promise<HydratedChats
     }
 
     // آخر طلب ما زال مفتوحاً (المحادثات في التطبيق تخص طلباً واحداً في كل مرة)
-    const openRequest = requests
-      .filter((r) => OPEN_REQUEST_STATES.includes(r.state))
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    const openRequests = requests.filter((r) => OPEN_REQUEST_STATES.includes(r.state));
+    const openRequest = preferredRequestId
+      ? openRequests.find((r) => r.id === preferredRequestId)
+      : openRequests.sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
     if (!openRequest) return null;
 
     const conversations: InboxConversation[] = inbox.filter((c) => c.request_id === openRequest.id);
