@@ -2,16 +2,25 @@
 // شرح الملف: قسم بطاقات الرئيسية (النسخة 2): طلبات الناس وخدمات المقدّمين كبطاقات.
 // يظهر فقط عندما يكون مفتاح home_v2_enabled مفعّلاً في app_settings؛ وإلا تبقى الرئيسية القديمة كما هي.
 // بطاقة الطلب: بدون أي زر، وتحتها سطر صغير؛ لأن الطلب يُبحث له عن مقدّمين تلقائياً عبر نظام المطابقة.
-// بطاقة الخدمة المعروضة: زر "تواصل معي" (فتح محادثة مع المقدّم) يُضاف في خطوة لاحقة بعد دالة الطلب المباشر.
+// بطاقة الخدمة المعروضة: زر "تواصل معي" يفتح محادثة مع مقدّم الخدمة (طلب مباشر مُنشأ في السيرفر)،
+// ثم نركّز التطبيق على هذا الطلب (focusOrder) ونفتح شاشة المحادثة المعتادة التي فيها «تم الاتفاق».
+// التطبيق يتعامل مع طلب واحد في كل مرة: فتح محادثة مباشرة جديدة يستبدل الطلب الحالي في الواجهة.
 // ===============================================================
 
+import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { GuardedPressable } from '@/components/ui/GuardedPressable';
 import { Colors, FontSizes, FontWeights, Radii, Spacing } from '@/constants/theme';
+import { useOrder } from '@/context/OrderContext';
 import { useTheme } from '@/hooks/use-theme';
-import { fetchHomeCards, type HomeCard } from '@/services/homeCards';
+import {
+  fetchHomeCards,
+  startDirectConversation,
+  type DirectConversationErrorCode,
+  type HomeCard,
+} from '@/services/homeCards';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -22,6 +31,17 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'request', label: 'مطلوب' },
   { key: 'offer', label: 'معروض' },
 ];
+
+// رسائل الأخطاء للمستخدم. نقص رصيد مقدّم الخدمة يظهر كـ "غير متاحة" بدون كشف محفظته.
+const DIRECT_ERROR_TEXT: Record<DirectConversationErrorCode | 'open_failed', string> = {
+  blocked_by_me: 'لقد حظرت مقدم الخدمة هذا. فك الحظر لتتمكن من التواصل معه.',
+  unavailable: 'هذه الخدمة غير متاحة حالياً.',
+  own_service: 'هذه خدمتك أنت.',
+  inactive: 'حسابك غير نشط حالياً، لا يمكنك بدء محادثة.',
+  not_authenticated: 'انتهت جلسة الدخول. سجّل الدخول من جديد.',
+  error: 'تعذر فتح المحادثة، حاول مرة أخرى.',
+  open_failed: 'فُتحت المحادثة لكن تعذّر عرضها الآن، حاول مرة أخرى بعد قليل.',
+};
 
 const cardKey = (card: HomeCard): string =>
   card.kind === 'request' ? `r_${card.requestId}` : `o_${card.serviceId}`;
@@ -38,12 +58,15 @@ function timeAgo(iso: string): string {
 export function HomeCardsSection() {
   const theme = useTheme();
   const scheme = Colors[theme];
+  const { focusOrder } = useOrder();
 
   const [cards, setCards] = useState<HomeCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   // تأخير بسيط للبحث حتى لا نرسل طلباً مع كل حرف.
   useEffect(() => {
@@ -67,6 +90,36 @@ export function HomeCardsSection() {
     }, [debouncedQuery]),
   );
 
+  // "تواصل معي" على بطاقة خدمة: نفتح المحادثة في السيرفر، نركّز التطبيق على طلبها، ثم نفتح شاشة المحادثة.
+  const handleContact = async (card: HomeCard) => {
+    const key = cardKey(card);
+    if (busyKey || !card.serviceId) return;
+    setBusyKey(key);
+    setNotes((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+
+    const result = await startDirectConversation(card.serviceId);
+    if (!result.ok) {
+      setBusyKey(null);
+      if (result.code === 'unavailable') {
+        setCards((prev) => prev.filter((c) => cardKey(c) !== key));
+      }
+      setNotes((prev) => ({ ...prev, [key]: DIRECT_ERROR_TEXT[result.code] }));
+      return;
+    }
+
+    const focused = await focusOrder(result.requestId);
+    setBusyKey(null);
+    if (!focused) {
+      setNotes((prev) => ({ ...prev, [key]: DIRECT_ERROR_TEXT.open_failed }));
+      return;
+    }
+    router.push({ pathname: '/orders/chat', params: { provider_id: result.providerId } });
+  };
+
   const visible = filter === 'all' ? cards : cards.filter((c) => c.kind === filter);
 
   const renderCard = (card: HomeCard) => {
@@ -74,6 +127,7 @@ export function HomeCardsSection() {
     const isRequest = card.kind === 'request';
     const accent = isRequest ? scheme.primary : scheme.success;
     const hasRating = !isRequest && card.ratingAvg !== null && (card.ratingCount ?? 0) > 0;
+    const note = notes[key];
 
     return (
       <AppCard key={key} padding="four" elevation="sm" style={styles.card}>
@@ -118,6 +172,19 @@ export function HomeCardsSection() {
         {!isRequest && card.isMine && (
           <Text style={[styles.infoText, { color: scheme.textTertiary }]}>هذه خدمتك</Text>
         )}
+        {!isRequest && !card.isMine && card.serviceId ? (
+          <AppButton
+            title="تواصل معي"
+            size="sm"
+            variant="primary"
+            fullWidth={false}
+            disabled={busyKey !== null}
+            loading={busyKey === key}
+            onPress={() => void handleContact(card)}
+            style={styles.cardButton}
+          />
+        ) : null}
+        {note ? <Text style={[styles.noteText, { color: scheme.danger }]}>{note}</Text> : null}
       </AppCard>
     );
   };
@@ -277,6 +344,13 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: FontSizes.xs,
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  cardButton: { marginTop: Spacing.one },
+  noteText: {
+    fontSize: FontSizes.xs,
+    lineHeight: FontSizes.sm + 4,
     textAlign: 'right',
     writingDirection: 'rtl',
   },
