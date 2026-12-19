@@ -172,7 +172,8 @@ export interface OrderContextValue {
   /**
    * يركّز التطبيق على طلب محدد موجود في السيرفر (مثلاً طلب مباشر فُتح من بطاقة خدمة)
    * ويستعيد محادثاته واتفاقه، ويستبدل به الطلب الحالي (التطبيق يتعامل مع طلب واحد في كل مرة).
-   * يرجع false إذا تعذر الاستعادة (الطلب لم يعد مفتوحاً أو فشل الاتصال).
+   * يرجع false إذا تعذر الاستعادة (الطلب لم يعد مفتوحاً أو فشل الاتصال)،
+   * أو إذا بدأ المستخدم طلباً آخر/صفّر الطلب/ركّز على طلب ثانٍ أثناء الانتظار (نتيجة قديمة تُتجاهل).
    */
   focusOrder: (requestId: string) => Promise<boolean>;
 
@@ -452,6 +453,10 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     currentOrderRef.current = currentOrder;
   }, [currentOrder]);
+
+  // رقم "دورة الطلب": يزيد كلما استُبدل الطلب الحالي (طلب جديد / تصفير / تركيز على طلب)،
+  // فنتجاهل نتيجة تركيز قديمة وصلت بعد أن بدأ المستخدم شيئاً أحدث.
+  const orderEpochRef = useRef(0);
 
   // الاتفاق القائم على الخادم (للإلغاء) والمحادثة المرتبطة به (لإنهاء المهلة)
   const [pendingAgreementId, setPendingAgreementId] = useState<string | null>(null);
@@ -930,13 +935,17 @@ additional_info:
 
   // تركيز التطبيق على طلب محدد (مثلاً طلب مباشر فُتح من بطاقة خدمة): نستبدل الطلب الحالي به
   // ونعيد بناء محادثاته واتفاقه من السيرفر. التطبيق يتعامل مع طلب واحد في كل مرة.
+  // حماية التزامن: كل بدء طلب جديد/تصفير/تركيز آخر يرفع orderEpochRef، فإذا تغيّر الرقم أثناء انتظار
+  // السيرفر نتجاهل هذه النتيجة القديمة بدل أن تستبدل شيئاً أحدث بدأه المستخدم.
   const focusOrder = useCallback(
     async (requestId: string): Promise<boolean> => {
       if (!user?.id) return false;
+      const epoch = ++orderEpochRef.current;
       const result = await loadMyConversations(user.id, requestId);
-      if (!result) return false;
+      if (!result || epoch !== orderEpochRef.current) return false;
       clearTimer();
-      currentOrderRef.current = null;
+      // نضبط المرجع فوراً (لا ننتظر الـ effect) حتى لا يستبدل تحديث لحظي قادم من الخلفية هذا الطلب.
+      currentOrderRef.current = result.order;
       setCurrentOrder(null);
       setCandidatesState([]);
       setActiveChats([]);
@@ -965,6 +974,7 @@ additional_info:
   const startOrder = useCallback(
     async (params: { description: string; service_area: string; additional_info?: string; is_urgent: boolean; region_id: string; analysis?: ServiceRequestAnalysis }): Promise<Order> => {
       clearTimer();
+      orderEpochRef.current += 1;
       const requesterId = user?.id;
 
       if (!requesterId) {
@@ -1016,6 +1026,7 @@ additional_info:
 
   const resetOrder = useCallback(() => {
     clearTimer();
+    orderEpochRef.current += 1;
     setCurrentOrder(null);
     setCandidatesState([]);
     setActiveChats([]);
@@ -1037,6 +1048,7 @@ additional_info:
   const requestProviderAgain = useCallback(
     (provider: ServiceProvider, description: string): Order => {
       clearTimer();
+      orderEpochRef.current += 1;
 
       const requesterId = user?.id;
       const order = createOrder({
