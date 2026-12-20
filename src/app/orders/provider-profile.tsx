@@ -19,7 +19,7 @@ import { t } from '@/i18n/ar';
 import { api } from '@/services/api';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // [شرح الدالة: ProviderProfileScreen] يعرض الملف الكامل لمقدم الخدمة والإجراءات المرتبطة به.
@@ -112,46 +112,48 @@ export default function ProviderProfileScreen() {
 
 // [شرح الدالة: handleBlock] ينفذ حظر المستخدم/مقدم الخدمة.
   const handleBlock = () => {
-    Alert.alert(
-      t('blocking.confirmTitle', { name: provider.name }),
-      t('blocking.confirmBody'),
-      [
-        { text: t('blocking.cancelBtn'), style: 'cancel' },
-        {
-          text: t('blocking.confirmBtn'),
-          style: 'destructive',
-          onPress: () => {
-            blockProvider(provider.id);
-            router.back();
-          },
-        },
-      ],
-    );
+    const confirmBlock = () => {
+      blockProvider(provider.id);
+      router.back();
+    };
+    const title = t('blocking.confirmTitle', { name: provider.name });
+    const message = t('blocking.confirmBody');
+
+    if (Platform.OS === 'web') {
+      if (window.confirm(`${title}\n\n${message}`)) confirmBlock();
+      return;
+    }
+
+    Alert.alert(title, message, [
+      { text: t('blocking.cancelBtn'), style: 'cancel' },
+      { text: t('blocking.confirmBtn'), style: 'destructive', onPress: confirmBlock },
+    ]);
   };
 
 // [شرح الدالة: handleBlockAndReport] ينفذ الحظر والإبلاغ معًا حسب الإجراء المتاح.
   const handleBlockAndReport = () => {
-    Alert.alert(
-      t('blocking.confirmTitle', { name: provider.name }),
-      t('blocking.confirmBody'),
-      [
-        { text: t('blocking.cancelBtn'), style: 'cancel' },
-        {
-          text: t('blocking.blockAndReport'),
-          style: 'destructive',
-          onPress: () => {
-            blockProvider(provider.id);
-            router.push({
-              pathname: '/orders/report',
-              params: {
-                reported_user_id: provider.id,
-                reported_user_name: provider.name,
-              },
-            });
-          },
+    const confirmBlockAndReport = () => {
+      blockProvider(provider.id);
+      router.push({
+        pathname: '/orders/report',
+        params: {
+          reported_user_id: provider.id,
+          reported_user_name: provider.name,
         },
-      ],
-    );
+      });
+    };
+    const title = t('blocking.confirmTitle', { name: provider.name });
+    const message = t('blocking.confirmBody');
+
+    if (Platform.OS === 'web') {
+      if (window.confirm(`${title}\n\n${message}`)) confirmBlockAndReport();
+      return;
+    }
+
+    Alert.alert(title, message, [
+      { text: t('blocking.cancelBtn'), style: 'cancel' },
+      { text: t('blocking.blockAndReport'), style: 'destructive', onPress: confirmBlockAndReport },
+    ]);
   };
 
   return (
