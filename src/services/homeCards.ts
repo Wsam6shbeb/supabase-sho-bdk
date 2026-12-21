@@ -1,9 +1,10 @@
 // ===============================================================
 // شرح الملف: خدمة بطاقات الرئيسية (النسخة 2).
-// - fetchHomeCards: تجلب طلبات الناس وخدمات المقدّمين كبطاقات (بدون أسماء أو أرقام؛ التنظيف كله في دالة قاعدة البيانات).
+// - fetchHomeCardsPage: تجلب صفحة من طلبات الناس وخدمات المقدّمين كبطاقات (بدون أسماء أو أرقام؛ التنظيف كله في دالة قاعدة البيانات).
+//   الترقيم بمؤشر (تاريخ ومعرّف آخر بطاقة وصلت) والفلتر حسب النوع على السيرفر. ترجع null عند الفشل (لنفرّق بين الفشل والقائمة الفارغة).
+// - fetchHomeCards: النسخة القديمة (أول صفحة فقط، وترجع قائمة فارغة عند الفشل).
 // - startDirectConversation: زر "تواصل معي" على بطاقة الخدمة المعروضة؛ تنشئ طلباً مباشراً وتفتح المحادثة (كله في دالة قاعدة البيانات).
 // - expressInterest: دالة إبداء الاهتمام القديمة؛ باقية بالكود فقط وغير مستخدمة على بطاقات الرئيسية.
-// أي فشل في الجلب يعيد قائمة فارغة، وأخطاء الفتح تُرجَع كرموز واضحة بدل رمي استثناء.
 // ===============================================================
 import { logError } from '@/services/logger';
 import { supabase } from '@/services/supabase';
@@ -21,6 +22,17 @@ export interface HomeCard {
   alreadyInterested: boolean;
   ratingAvg: number | null;
   ratingCount: number | null;
+}
+
+/** معرّف البطاقة الفريد: معرّف الطلب لبطاقة الطلب، ومعرّف الخدمة لبطاقة الخدمة. */
+export const homeCardId = (card: HomeCard): string | null => card.requestId ?? card.serviceId;
+
+export interface HomeCardsPageOptions {
+  query?: string;
+  kind?: 'request' | 'offer';
+  limit?: number;
+  /** مؤشر الصفحة التالية: تاريخ ومعرّف آخر بطاقة وصلت (التاريخ كنص كما أرجعه السيرفر بدون تقريب). */
+  before?: { createdAt: string; id: string } | null;
 }
 
 export type ExpressInterestResult =
@@ -55,14 +67,21 @@ const asNumber = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-export async function fetchHomeCards(query?: string, limit = 30): Promise<HomeCard[]> {
+/** صفحة من البطاقات. ترجع null إذا فشل الجلب (شبكة/خادم). */
+export async function fetchHomeCardsPage(options: HomeCardsPageOptions = {}): Promise<HomeCard[] | null> {
   try {
-    const term = query?.trim();
+    const term = options.query?.trim();
     const { data, error } = await rpc('get_home_cards', {
-      p_limit: limit,
+      p_limit: options.limit ?? 30,
       p_query: term ? term : null,
+      p_kind: options.kind ?? null,
+      p_before_ts: options.before?.createdAt ?? null,
+      p_before_id: options.before?.id ?? null,
     });
-    if (error || !Array.isArray(data)) return [];
+    if (error || !Array.isArray(data)) {
+      if (error) logError('[homeCards] تعذر جلب بطاقات الرئيسية:', error);
+      return null;
+    }
     const cards: HomeCard[] = [];
     for (const raw of data) {
       const row = raw as Record<string, unknown>;
@@ -89,8 +108,13 @@ export async function fetchHomeCards(query?: string, limit = 30): Promise<HomeCa
     return cards;
   } catch (err) {
     logError('[homeCards] تعذر جلب بطاقات الرئيسية:', err);
-    return [];
+    return null;
   }
+}
+
+/** النسخة القديمة: أول صفحة فقط. ترجع قائمة فارغة عند الفشل. */
+export async function fetchHomeCards(query?: string, limit = 30): Promise<HomeCard[]> {
+  return (await fetchHomeCardsPage({ query, limit })) ?? [];
 }
 
 /** "تواصل معي" على بطاقة خدمة معروضة: يفتح محادثة مع مقدّم الخدمة (أو يرجع لمحادثة مفتوحة لنفس الخدمة). */
