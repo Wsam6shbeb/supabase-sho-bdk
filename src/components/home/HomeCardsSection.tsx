@@ -5,6 +5,13 @@
 // بطاقة الخدمة المعروضة: زر "تواصل معي" يفتح محادثة مع مقدّم الخدمة (طلب مباشر مُنشأ في السيرفر)،
 // ثم نركّز التطبيق على هذا الطلب (focusOrder) ونفتح شاشة المحادثة المعتادة التي فيها «تم الاتفاق».
 // التطبيق يتعامل مع طلب واحد في كل مرة: فتح محادثة مباشرة جديدة يستبدل الطلب الحالي في الواجهة.
+//
+// التمرير اللانهائي والتحديث:
+//  - الصفحة PAGE_SIZE بطاقة؛ الصفحة التالية بمؤشر (تاريخ ومعرّف آخر بطاقة) فلا تتكرر بطاقة ولا تنقص.
+//  - الشاشة الأم (index.tsx) تملك الـ ScrollView، وتستدعي loadMore() قرب آخر القائمة و refresh() عند السحب للتحديث،
+//    عبر الـ ref (HomeCardsHandle).
+//  - لا تحديث لحظي تلقائي: تُجلب الصفحة الأولى عند فتح الشاشة (إذا مرّ أكثر من دقيقة)، وعند تغيير البحث/الفلتر، وعند السحب للتحديث.
+//  - نتيجة قديمة (بعد تغيّر البحث/الفلتر/التحديث) تُهمَل عبر رقم الجيل generationRef.
 // ===============================================================
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -14,17 +21,38 @@ import { Colors, FontSizes, FontWeights, Radii, Spacing } from '@/constants/them
 import { useOrder } from '@/context/OrderContext';
 import { useTheme } from '@/hooks/use-theme';
 import {
-  fetchHomeCards,
+  fetchHomeCardsPage,
+  homeCardId,
   startDirectConversation,
   type DirectConversationErrorCode,
   type HomeCard,
 } from '@/services/homeCards';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
+/** ما تستدعيه الشاشة الأم على القسم. */
+export interface HomeCardsHandle {
+  /** سحب للتحديث: يجلب الصفحة الأولى من جديد؛ يكتمل الوعد بعد وصول النتيجة. */
+  refresh: () => Promise<void>;
+  /** يجلب الصفحة التالية إن وُجدت (يتجاهل الاستدعاء إذا كان هناك جلب جارٍ أو لا يوجد المزيد). */
+  loadMore: () => void;
+}
+
 type Filter = 'all' | 'request' | 'offer';
+
+/** عدد البطاقات في كل صفحة (السيرفر لا يسمح بأكثر من 50). للتجربة بقاعدة بيانات صغيرة يمكن خفضه مؤقتاً (مثلاً 3). */
+const PAGE_SIZE = 30;
+/** إذا عدنا للشاشة خلال هذه المدة ولم يتغير البحث/الفلتر لا نعيد الجلب (يحافظ على مكان التمرير). */
+const FRESH_MS = 60_000;
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'الكل' },
@@ -46,6 +74,9 @@ const DIRECT_ERROR_TEXT: Record<DirectConversationErrorCode | 'open_failed', str
 const cardKey = (card: HomeCard): string =>
   card.kind === 'request' ? `r_${card.requestId}` : `o_${card.serviceId}`;
 
+const kindFor = (filter: Filter): 'request' | 'offer' | undefined =>
+  filter === 'all' ? undefined : filter;
+
 function timeAgo(iso: string): string {
   const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
   if (!Number.isFinite(minutes) || minutes < 1) return 'الآن';
@@ -55,18 +86,48 @@ function timeAgo(iso: string): string {
   return `قبل ${Math.floor(hours / 24)} يوم`;
 }
 
-export function HomeCardsSection() {
+export const HomeCardsSection = forwardRef<HomeCardsHandle>(function HomeCardsSection(_props, ref) {
   const theme = useTheme();
   const scheme = Colors[theme];
   const { focusOrder } = useOrder();
 
   const [cards, setCards] = useState<HomeCard[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+
+  // مراجع تحمل آخر قيمة (الدوال تُستدعى من الشاشة الأم أثناء التمرير، فنتجنب القيم القديمة)
+  const generationRef = useRef(0);
+  const cardsRef = useRef<HomeCard[]>([]);
+  const hasMoreRef = useRef(false);
+  const loadingFirstRef = useRef(true);
+  const loadingMoreRef = useRef(false);
+  const loadMoreFailedRef = useRef(false);
+  const queryRef = useRef('');
+  const filterRef = useRef<Filter>('all');
+  const lastLoadedRef = useRef<{ at: number; query: string; filter: Filter } | null>(null);
+
+  useEffect(() => {
+    cardsRef.current = cards;
+  }, [cards]);
+  useEffect(() => {
+    queryRef.current = debouncedQuery;
+  }, [debouncedQuery]);
+  useEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
+
+  const updateHasMore = useCallback((value: boolean) => {
+    hasMoreRef.current = value;
+    setHasMore(value);
+  }, []);
 
   // تأخير بسيط للبحث حتى لا نرسل طلباً مع كل حرف.
   useEffect(() => {
@@ -74,20 +135,112 @@ export function HomeCardsSection() {
     return () => clearTimeout(id);
   }, [query]);
 
+  // جلب الصفحة الأولى. reset=true: بحث/فلتر جديد (نفرّغ القائمة ونُظهر التحميل)؛ false: تحديث مع إبقاء القائمة الحالية حتى تصل النتيجة.
+  const reload = useCallback(
+    async (searchText: string, activeFilter: Filter, reset: boolean): Promise<void> => {
+      const generation = ++generationRef.current;
+      // أي جلب "المزيد" جارٍ صار قديماً
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      loadMoreFailedRef.current = false;
+      setLoadMoreFailed(false);
+      setLoadFailed(false);
+      if (reset) {
+        cardsRef.current = [];
+        setCards([]);
+        updateHasMore(false);
+      }
+      loadingFirstRef.current = true;
+      if (reset || cardsRef.current.length === 0) setLoading(true);
+
+      const result = await fetchHomeCardsPage({
+        query: searchText,
+        kind: kindFor(activeFilter),
+        limit: PAGE_SIZE,
+      });
+      if (generation !== generationRef.current) return; // نتيجة قديمة
+
+      loadingFirstRef.current = false;
+      setLoading(false);
+      if (!result) {
+        setLoadFailed(true);
+        return;
+      }
+      cardsRef.current = result;
+      setCards(result);
+      updateHasMore(result.length >= PAGE_SIZE);
+      lastLoadedRef.current = { at: Date.now(), query: searchText, filter: activeFilter };
+    },
+    [updateHasMore],
+  );
+
+  // الصفحة التالية بالمؤشر (تاريخ ومعرّف آخر بطاقة)
+  const loadMore = useCallback(() => {
+    if (
+      loadingFirstRef.current ||
+      loadingMoreRef.current ||
+      loadMoreFailedRef.current ||
+      !hasMoreRef.current
+    ) {
+      return;
+    }
+    const last = cardsRef.current[cardsRef.current.length - 1];
+    const lastId = last ? homeCardId(last) : null;
+    if (!last || !lastId) return;
+
+    const generation = generationRef.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+
+    void (async () => {
+      const result = await fetchHomeCardsPage({
+        query: queryRef.current,
+        kind: kindFor(filterRef.current),
+        limit: PAGE_SIZE,
+        before: { createdAt: last.createdAt, id: lastId },
+      });
+      if (generation !== generationRef.current) return; // تغيّر البحث/الفلتر/التحديث أثناء الانتظار
+
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      if (!result) {
+        // نوقف التحميل التلقائي حتى يضغط المستخدم "إعادة المحاولة" (لا نكرر الطلب مع كل تمرير)
+        loadMoreFailedRef.current = true;
+        setLoadMoreFailed(true);
+        return;
+      }
+      const seen = new Set(cardsRef.current.map(cardKey));
+      const next = [...cardsRef.current, ...result.filter((c) => !seen.has(cardKey(c)))];
+      cardsRef.current = next;
+      setCards(next);
+      updateHasMore(result.length >= PAGE_SIZE);
+    })();
+  }, [updateHasMore]);
+
+  const retryLoadMore = useCallback(() => {
+    loadMoreFailedRef.current = false;
+    setLoadMoreFailed(false);
+    loadMore();
+  }, [loadMore]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      refresh: () => reload(queryRef.current, filterRef.current, false),
+      loadMore,
+    }),
+    [reload, loadMore],
+  );
+
+  // عند فتح الشاشة أو تغيّر البحث/الفلتر
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      setLoading(true);
-      void (async () => {
-        const result = await fetchHomeCards(debouncedQuery);
-        if (!active) return;
-        setCards(result);
-        setLoading(false);
-      })();
-      return () => {
-        active = false;
-      };
-    }, [debouncedQuery]),
+      const last = lastLoadedRef.current;
+      const sameQuery = !!last && last.query === debouncedQuery && last.filter === filter;
+      const fresh = sameQuery && Date.now() - (last?.at ?? 0) < FRESH_MS && cardsRef.current.length > 0;
+      if (!fresh) void reload(debouncedQuery, filter, !sameQuery);
+      return undefined;
+    }, [debouncedQuery, filter, reload]),
   );
 
   // "تواصل معي" على بطاقة خدمة: نفتح المحادثة في السيرفر، نركّز التطبيق على طلبها، ثم نفتح شاشة المحادثة.
@@ -105,7 +258,9 @@ export function HomeCardsSection() {
     if (!result.ok) {
       setBusyKey(null);
       if (result.code === 'unavailable') {
-        setCards((prev) => prev.filter((c) => cardKey(c) !== key));
+        const next = cardsRef.current.filter((c) => cardKey(c) !== key);
+        cardsRef.current = next;
+        setCards(next);
       }
       setNotes((prev) => ({ ...prev, [key]: DIRECT_ERROR_TEXT[result.code] }));
       return;
@@ -119,8 +274,6 @@ export function HomeCardsSection() {
     }
     router.push({ pathname: '/orders/chat', params: { provider_id: result.providerId } });
   };
-
-  const visible = filter === 'all' ? cards : cards.filter((c) => c.kind === filter);
 
   const renderCard = (card: HomeCard) => {
     const key = cardKey(card);
@@ -239,18 +392,47 @@ export function HomeCardsSection() {
         })}
       </View>
 
+      {loadFailed && cards.length > 0 ? (
+        <Text style={[styles.noteText, styles.failNote, { color: scheme.danger }]}>
+          تعذر تحديث القائمة. اسحب للأسفل لإعادة المحاولة.
+        </Text>
+      ) : null}
+
       {loading && cards.length === 0 ? (
         <ActivityIndicator style={styles.loader} color={scheme.primary} />
-      ) : visible.length === 0 ? (
+      ) : cards.length === 0 ? (
         <Text style={[styles.emptyText, { color: scheme.textSecondary }]}>
-          {debouncedQuery ? 'لا توجد نتائج مطابقة لبحثك' : 'لا توجد طلبات أو خدمات حالياً'}
+          {loadFailed
+            ? 'تعذر تحميل القائمة. اسحب للأسفل لإعادة المحاولة.'
+            : debouncedQuery
+              ? 'لا توجد نتائج مطابقة لبحثك'
+              : 'لا توجد طلبات أو خدمات حالياً'}
         </Text>
       ) : (
-        <View style={styles.list}>{visible.map(renderCard)}</View>
+        <View style={styles.list}>{cards.map(renderCard)}</View>
       )}
+
+      {loadingMore ? <ActivityIndicator style={styles.footer} color={scheme.primary} /> : null}
+      {loadMoreFailed ? (
+        <GuardedPressable
+          accessibilityRole="button"
+          accessibilityLabel="إعادة المحاولة"
+          onPress={retryLoadMore}
+          style={styles.footer}
+        >
+          <Text style={[styles.footerText, { color: scheme.primary }]}>
+            تعذر تحميل المزيد. اضغط للمحاولة مرة أخرى
+          </Text>
+        </GuardedPressable>
+      ) : null}
+      {!hasMore && !loadingMore && !loadMoreFailed && cards.length > PAGE_SIZE ? (
+        <Text style={[styles.footerText, styles.footer, { color: scheme.textTertiary }]}>
+          وصلت لنهاية القائمة
+        </Text>
+      ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   section: { paddingHorizontal: Spacing.four },
@@ -352,6 +534,17 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.xs,
     lineHeight: FontSizes.sm + 4,
     textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  failNote: { marginBottom: Spacing.three },
+  footer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.four,
+  },
+  footerText: {
+    fontSize: FontSizes.xs,
+    textAlign: 'center',
     writingDirection: 'rtl',
   },
 });
