@@ -30,7 +30,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n/ar';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { areaPlaceholder } from '@/domain/areaSuggestions';
 import { PHONE_IN_TEXT_MESSAGE, containsPhoneNumber } from '@/domain/chatSafety';
 import { containsBlockedWord } from '@/domain/textModeration';
@@ -53,7 +53,11 @@ export default function CreateOrderScreen() {
   const { user } = useAuth();
   const { startOrder, analyzeOrderRequest, hasAcceptedDisclaimer } = useOrder();
 
-  const [description, setDescription] = useState('');
+  // نص جاهز اختياري (مثلاً من زر «لم تجد طلبك؟ دعنا نبحث لك» في الرئيسية): نملأ به وصف الطلب، والمستخدم يعدّله.
+  const { prefill } = useLocalSearchParams<{ prefill?: string }>();
+  const [description, setDescription] = useState(() =>
+    typeof prefill === 'string' ? prefill.trim().slice(0, 300) : '',
+  );
   const [descriptionInputHeight, setDescriptionInputHeight] = useState(120);
   const [additionalInputHeight, setAdditionalInputHeight] = useState(90);
   const { city, setCity, remember: rememberCity } = usePreferredCity(user?.region?.id);
