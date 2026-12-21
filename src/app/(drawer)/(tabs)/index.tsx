@@ -9,7 +9,7 @@
 // الشاشة الرئيسية
 // ═══════════════════════════════════════════════════════════
 
-import { HomeCardsSection } from '@/components/home/HomeCardsSection';
+import { HomeCardsSection, type HomeCardsHandle } from '@/components/home/HomeCardsSection';
 import { AppCard } from '@/components/ui/AppCard';
 import { GuardedPressable } from '@/components/ui/GuardedPressable';
 import { Colors, FontSizes, FontWeights, Radii, Spacing } from '@/constants/theme';
@@ -27,7 +27,10 @@ import {
     Dimensions,
     StyleSheet,
     FlatList,
+    NativeScrollEvent,
+    NativeSyntheticEvent,
     Pressable,
+    RefreshControl,
     ScrollView,
     Text,
     View,
@@ -37,6 +40,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const TIP_CARD_WIDTH = SCREEN_WIDTH - Spacing.four * 2 - Spacing.six;
 const TIP_CARD_GAP = Spacing.three;
+
+// كم قريباً من آخر المحتوى (بالنقاط) نبدأ جلب الصفحة التالية من البطاقات
+const LOAD_MORE_THRESHOLD = 400;
 
 
 // [شرح الدالة: HomeTab] يعرض الصفحة الرئيسية للمستخدم والإجراءات الأساسية مثل طلب أو تقديم خدمة.
@@ -57,8 +63,31 @@ export default function HomeTab() {
   const [currentTipIndex, setCurrentTipIndex] = useState(0);
   // مفتاح تفعيل الرئيسية الجديدة (بطاقات). مطفي افتراضياً فتبقى الرئيسية القديمة كما هي.
   const [homeV2, setHomeV2] = useState(false);
+  // الرئيسية الجديدة: السحب للتحديث والتحميل عند آخر القائمة (الـ ScrollView هنا، والبطاقات في HomeCardsSection)
+  const homeCardsRef = useRef<HomeCardsHandle>(null);
+  const [homeRefreshing, setHomeRefreshing] = useState(false);
 
   const flatListRef = useRef<FlatList<HomeFeedItem>>(null);
+
+  const handleHomeRefresh = useCallback(async () => {
+    setHomeRefreshing(true);
+    try {
+      await homeCardsRef.current?.refresh();
+    } finally {
+      setHomeRefreshing(false);
+    }
+  }, []);
+
+  const handleHomeScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (!homeV2) return;
+      const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+      if (layoutMeasurement.height + contentOffset.y >= contentSize.height - LOAD_MORE_THRESHOLD) {
+        homeCardsRef.current?.loadMore();
+      }
+    },
+    [homeV2],
+  );
 
   // Reload public tip settings whenever the home tab becomes active.
   // This lets dashboard edits appear without restarting the Metro app.
@@ -160,6 +189,13 @@ export default function HomeTab() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        onScroll={handleHomeScroll}
+        scrollEventThrottle={200}
+        refreshControl={
+          homeV2 ? (
+            <RefreshControl refreshing={homeRefreshing} onRefresh={handleHomeRefresh} />
+          ) : undefined
+        }
       >
         {/* Greeting */}
         <View style={styles.greetingSection}>
@@ -290,7 +326,7 @@ export default function HomeTab() {
 
         {/* الرئيسية الجديدة (بطاقات الطلبات والخدمات) عند تفعيل المفتاح، وإلا الشريط القديم */}
         {homeV2 ? (
-          <HomeCardsSection />
+          <HomeCardsSection ref={homeCardsRef} />
         ) : feed.length > 0 ? (
         /* Quick Tips — Carousel مع دوران تلقائي */
         <View style={styles.tipsSection}>
