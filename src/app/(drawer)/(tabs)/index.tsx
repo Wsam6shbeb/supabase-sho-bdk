@@ -294,7 +294,7 @@ export default function HomeTab() {
               {t('home.requestServiceBtn')}
             </Text>
             <Text style={[styles.actionSubtitle, { color: `${scheme.primaryContrast}CC` }]}>
-              اكتب طلبك واحصل على مرشحين
+              بحث ذكي يطابق طلبك مع أنسب مقدّمي الخدمة
             </Text>
           </GuardedPressable>
 
