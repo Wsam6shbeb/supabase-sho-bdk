@@ -12,6 +12,9 @@
 //    عبر الـ ref (HomeCardsHandle).
 //  - لا تحديث لحظي تلقائي: تُجلب الصفحة الأولى عند فتح الشاشة (إذا مرّ أكثر من دقيقة)، وعند تغيير البحث/الفلتر، وعند السحب للتحديث.
 //  - نتيجة قديمة (بعد تغيّر البحث/الفلتر/التحديث) تُهمَل عبر رقم الجيل generationRef.
+//
+// بحث الرئيسية يبحث في الخدمات والطلبات المعروضة فقط. عند انتهاء نتائج البحث (أو عدم وجودها) نعرض
+// زر «لم تجد طلبك ؟ دعنا نبحث لك» الذي يفتح شاشة «اطلب خدمة» (البحث الذكي) ونص البحث جاهز في حقل الوصف.
 // ===============================================================
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -275,6 +278,15 @@ export const HomeCardsSection = forwardRef<HomeCardsHandle>(function HomeCardsSe
     router.push({ pathname: '/orders/chat', params: { provider_id: result.providerId } });
   };
 
+  // «لم تجد طلبك ؟ دعنا نبحث لك»: ننقل المستخدم لشاشة «اطلب خدمة» ونص بحثه جاهز في حقل الوصف
+  const handleSearchForMe = () => {
+    router.push({ pathname: '/orders/create', params: { prefill: debouncedQuery } });
+  };
+
+  // نعرض الزر فقط عندما يكون هناك نص بحث وانتهت النتائج (أو لا توجد نتائج) وبدون أخطاء تحميل
+  const showSearchCta =
+    debouncedQuery.length > 0 && !loading && !loadingMore && !hasMore && !loadFailed && !loadMoreFailed;
+
   const renderCard = (card: HomeCard) => {
     const key = cardKey(card);
     const isRequest = card.kind === 'request';
@@ -352,7 +364,7 @@ export const HomeCardsSection = forwardRef<HomeCardsHandle>(function HomeCardsSe
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder="ابحث عن خدمة أو طلب"
+        placeholder="ابحث في الخدمات والطلبات المعروضة"
         placeholderTextColor={scheme.textTertiary}
         returnKeyType="search"
         maxLength={50}
@@ -429,6 +441,17 @@ export const HomeCardsSection = forwardRef<HomeCardsHandle>(function HomeCardsSe
         <Text style={[styles.footerText, styles.footer, { color: scheme.textTertiary }]}>
           وصلت لنهاية القائمة
         </Text>
+      ) : null}
+
+      {showSearchCta ? (
+        <View style={styles.ctaWrap}>
+          <AppButton
+            title="لم تجد طلبك ؟ دعنا نبحث لك"
+            size="md"
+            variant="secondary"
+            onPress={handleSearchForMe}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -547,4 +570,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     writingDirection: 'rtl',
   },
+  ctaWrap: { marginTop: Spacing.four },
 });
